@@ -6,12 +6,11 @@ COPY cmd cmd
 COPY internal internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/antivirus-worker ./cmd/antivirus-worker
 
-FROM debian:bookworm-slim
-RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      ca-certificates clamav-daemon clamav-freshclam \
- && rm -rf /var/lib/apt/lists/* \
- && install -d -o clamav -g clamav -m 0755 /scan /var/lib/clamav
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+RUN apk add --no-cache ca-certificates clamav-daemon freshclam \
+ && mkdir -p /scan /var/lib/clamav \
+ && chown clamav:clamav /scan /var/lib/clamav \
+ && chmod 0755 /scan /var/lib/clamav
 COPY clamd.conf freshclam.conf /etc/clamav/
 USER clamav
 COPY --from=build /out/antivirus-worker /usr/local/bin/
