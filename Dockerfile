@@ -12,6 +12,7 @@ RUN apk add --no-cache ca-certificates clamav-daemon freshclam \
  && chown clamav:clamav /scan /var/lib/clamav \
  && chmod 0755 /scan /var/lib/clamav
 COPY clamd.conf freshclam.conf /etc/clamav/
+ENV TZ=UTC
 USER clamav
 COPY --from=build /out/antivirus-worker /usr/local/bin/
 ENTRYPOINT ["/usr/local/bin/antivirus-worker"]

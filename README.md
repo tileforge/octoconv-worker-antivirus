@@ -16,7 +16,8 @@ for clamd, including signature reloads. The [manifest](schema/manifest-antivirus
 is for the private `octoconv.scan.antivirus` capability. One assignment carries
 one signed input URL and one signed JSON output URL. The worker verifies the
 source digest and streams content to `/scan/clamd.sock`. Use an absolute
-`ANTIVIRUS_CLAMD_SOCKET` for a different local socket.
+`ANTIVIRUS_CLAMD_SOCKET` for a different local socket. Configure that daemon to run in UTC because
+its VERSION reply has no timezone field.
 
 ## Results
 
@@ -42,5 +43,5 @@ digest. Failed and incomplete checks are never cached.
 
 Run `mise run test` and `mise run lint`. To exercise a disposable daemon with the
 provided configuration, set `TEST_CLAMD_SOCKET` and run
-`go test -tags integration ./internal/antivirus -run TestClamdLive`. The integration
+`go test -count=1 -tags integration ./internal/antivirus -run TestClamdLive`. The integration
 test includes the harmless EICAR marker, a nested archive and plain text.

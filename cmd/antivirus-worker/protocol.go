@@ -404,9 +404,9 @@ func (c *protocolClient) noteSessionClosed() {
 	if c.sessionErr == nil {
 		c.sessionErr = errSessionClosed
 	}
+	c.terminateLocked()
 	run := c.active
 	c.mu.Unlock()
-	c.markTerminated()
 	if run == nil {
 		return
 	}
@@ -425,10 +425,12 @@ func (c *protocolClient) applyHeartbeat(ctrl controlJSON) {
 	if ctrl.Drain {
 		c.draining = true
 	}
+	if ctrl.Terminate {
+		c.terminateLocked()
+	}
 	run := c.active
 	c.mu.Unlock()
 	if ctrl.Terminate {
-		c.markTerminated()
 		if run != nil {
 			c.stopAttempt(run.parent, run.cancel, run.flag, run.asgn, "terminate", errors.New("terminate"))
 		}
@@ -445,6 +447,11 @@ func (c *protocolClient) applyHeartbeat(ctrl controlJSON) {
 func (c *protocolClient) markTerminated() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.terminateLocked()
+}
+
+// Closing term and looking up the attempt must be one transition.
+func (c *protocolClient) terminateLocked() {
 	select {
 	case <-c.term:
 	default:
@@ -467,10 +474,14 @@ func (c *protocolClient) sessionDraining() bool {
 	return c.draining
 }
 
-func (c *protocolClient) setActive(run *liveAttempt) {
+func (c *protocolClient) setActive(run *liveAttempt) bool {
 	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.sessionTerminating() || c.sessionErr != nil || c.active != nil {
+		return false
+	}
 	c.active = run
-	c.mu.Unlock()
+	return true
 }
 
 func (c *protocolClient) clearActive() {
@@ -685,7 +696,14 @@ func (c *protocolClient) runAssignment(ctx context.Context, asgn assignmentJSON,
 	bounded, cancelDeadline := context.WithDeadline(ctx, deadline)
 	attemptCtx, cancelAttempt := context.WithCancelCause(bounded)
 	flag := stopFlag{}
-	c.setActive(&liveAttempt{asgn: asgn, parent: ctx, cancel: cancelAttempt, flag: &flag})
+	if !c.setActive(&liveAttempt{asgn: asgn, parent: ctx, cancel: cancelAttempt, flag: &flag}) {
+		cancelAttempt(context.Canceled)
+		cancelDeadline()
+		if err := c.sessionFailure(); err != nil {
+			return err
+		}
+		return c.postStopped(ctx, asgn, "terminate")
+	}
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
