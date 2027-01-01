@@ -22,27 +22,34 @@ From the root of a fresh [OctoConv Standalone](https://github.com/tileforge/octo
 ./octoconv install --profiles antivirus
 ```
 
-For an existing installation, add `antivirus` to `COMPOSE_PROFILES` in
-`deploy/standalone/.env`. Keep the existing profiles and settings, then run
-`docker compose up -d --build` from `deploy/standalone`.
+**Existing installation.** Changing profiles can restart Core. During a
+maintenance window, stop new submissions, [pause active roles](https://github.com/tileforge/octoconv/blob/main/deploy/standalone/README.md#pause-for-maintenance)
+and wait for running jobs to finish. Add `antivirus` to `COMPOSE_PROFILES`
+in `deploy/standalone/.env`, keeping the profiles already enabled.
+From `deploy/standalone`, run `(unset COMPOSE_PROFILES && docker compose up -d --build)`
+so the shell does not override the saved list. Check worker sessions
+and resume only the roles you paused.
 
 **Configure the client.** Wait for the [first signature update](#deployment).
 An operator must enable the [client policy](https://github.com/tileforge/octoconv/blob/main/docs/API.md#antivirus).
 Start with `optional` and verify a report before switching to `required`.
 The default `disabled` policy rejects explicit scan requests with HTTP 422.
 
-**Scan a text file.** Use Bash, curl and a [client key](https://github.com/tileforge/octoconv/blob/main/deploy/standalone/README.md#client-access)
+**Scan a text file.** Use Bash, curl 7.76+ and a [client key](https://github.com/tileforge/octoconv/blob/main/deploy/standalone/README.md#client-access)
 in an empty directory. The first request returns your policy. The second
 submits one file to Core and returns the report directly.
 
 ```bash
 printf 'Order ready for review\n' > note.txt
-API=http://127.0.0.1:8090
+# Use a trusted host. Before entering a key, check that Core owns the
+# loopback port with docker compose ps core in deploy/standalone.
+# Set API_PORT to the published port if it differs from 8090.
+API="http://127.0.0.1:${API_PORT:-8090}"
 read -rs -p 'OctoConv API key ' OCTOCONV_API_KEY
 printf 'Authorization: ApiKey %s\n' "$OCTOCONV_API_KEY" |
-  curl -q --noproxy 127.0.0.1 -fsS "$API/v1/scan" -H @-
+  curl -q --noproxy 127.0.0.1 -sS --fail-with-body "$API/v1/scan" -H @-
 printf 'Authorization: ApiKey %s\n' "$OCTOCONV_API_KEY" |
-  curl -q --noproxy 127.0.0.1 -fsS "$API/v1/scan" -H @- -F file=@note.txt
+  curl -q --noproxy 127.0.0.1 -sS --fail-with-body "$API/v1/scan" -H @- -F file=@note.txt
 ```
 
 **Expected result** — With current signatures, look for these fields in the
